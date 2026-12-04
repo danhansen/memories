@@ -42,6 +42,7 @@ type VideoInfo struct {
 	Rotation  int
 	HDR       bool
 	BitDepth  int
+	PixFmt    string
 	Audio     AudioInfo
 }
 
@@ -143,6 +144,7 @@ func ParseProbeJSON(data []byte) (VideoInfo, error) {
 		Rotation:  probeRotation(*s),
 		HDR:       probeHDR(*s),
 		BitDepth:  probeBitDepth(s.PixFmt),
+		PixFmt:    s.PixFmt,
 		Audio:     probeAudio(out.Streams),
 	}, nil
 }
