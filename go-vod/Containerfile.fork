@@ -1,0 +1,15 @@
+# syntax=docker/dockerfile:1
+FROM scratch AS driver
+ADD --checksum=sha256:284f60ac96223fc4a330f0f9e1b94917f71af47caa9e416abff70266a3b25866 https://github.com/danhansen/tegra-vaapi/releases/download/v0.1.1/tegra-vaapi-driver_0.1.1-1.trixie_arm64.deb /driver.deb
+
+FROM docker.io/radialapps/go-vod@sha256:e1505529be550baf07b36993437d4d7a089e30dfb868371a850107b5596bacda
+RUN --mount=from=driver,target=/packages \
+    apt-get update && apt-get install -y --no-install-recommends /packages/driver.deb && \
+    rm -rf /var/lib/apt/lists/* && \
+    ln -s /usr/lib/aarch64-linux-gnu/dri/tegra_direct_drv_video.so /usr/lib/jellyfin-ffmpeg/lib/dri/tegra_direct_drv_video.so
+ENV LIBVA_DRIVER_NAME_JELLYFIN=tegra_direct
+ARG MEMORIES_REVISION
+LABEL org.opencontainers.image.revision="$MEMORIES_REVISION"
+COPY --chmod=0755 go-vod /usr/local/bin/go-vod
+COPY copyright /usr/share/doc/go-vod/copyright
+ENTRYPOINT ["/usr/local/bin/go-vod"]

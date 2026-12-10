@@ -6,6 +6,13 @@ All notable changes to this project will be documented in this file.
 
 - **Feature**: Remember the selected video quality across playbacks ([#1856](https://github.com/pulsejet/memories/issues/1856))
 
+## [fork-v11.1.5]
+
+- Opt-in playback grants reduce authorization overhead for HLS segments.
+- Auto quality accounts for playback speed and the combined audio and video bitrate.
+- Original quality remains selectable and can be included in Auto through a playback setting.
+- Each file has its own stream identity, including files that share a storage path across users.
+
 ## [v11.1.4] - 2026-11-12
 
 - **Feature**: Option to run bundled VIPS in place for SELinux (`memories.vips.direct`) ([#1824](https://github.com/pulsejet/memories/issues/1824))

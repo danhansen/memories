@@ -304,7 +304,8 @@ def main():
                 query = {"codecs": "h264"}
                 if token:
                     query["token"] = token
-                master = path + "index.m3u8?" + urlencode(query)
+                # These access checks exercise a stream-copied segment.
+                master = path + "with-original.m3u8?" + urlencode(query)
                 variant = next(line for line in playlist(master) if urlsplit(line).path.endswith("direct.m3u8"))
                 variant = resolve(master, variant)
                 return resolve(variant, playlist(variant)[1])
