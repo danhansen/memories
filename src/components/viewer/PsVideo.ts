@@ -4,6 +4,7 @@ import { translate as t } from '@services/l10n';
 import { config } from '@services/user-config';
 import { getPlayableVideoCodecsSync } from '@services/video/codec';
 import { attachVideoQualityHlsJs, detachVideoQuality, originalHlsLevel, preferredHlsLevel } from './PsVideoQuality';
+import { playbackRateAwareHls } from './PsVideoHls';
 import * as utils from '@services/utils/common';
 import * as nativex from '@native';
 import { API } from '@services/API';
@@ -431,7 +432,8 @@ class VideoContentSetup {
       return;
     }
 
-    const hls = new Hls(getHlsConfig(Hls));
+    const RateAwareHls = playbackRateAwareHls(Hls);
+    const hls = new RateAwareHls(getHlsConfig(Hls));
     let completedFragments = 0;
     hls.on(Hls.Events.FRAG_BUFFERED, (_event, { frag }) => {
       if (frag.type !== 'main' || typeof frag.sn !== 'number' || ++completedFragments < 3) return;
