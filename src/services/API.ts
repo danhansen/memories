@@ -166,11 +166,17 @@ export class API {
     return tok(gen(`${BASE}/image/delete/{id}`, { id }));
   }
 
+  // Go-VOD owns one manager per client ID. Late requests for a previous
+  // clip in the same tab must not replace the manager for the current clip.
+  private static videoStreamId(fileid: number) {
+    return `${_m.video.clientId}${fileid.toString(16)}`;
+  }
+
   static VIDEO_TRANSCODE(fileid: number, file: string, codecs: string[]) {
     return tok(
       API.Q(
         gen(`${BASE}/video/transcode/{client}/{fileid}/{file}`, {
-          client: _m.video.clientId,
+          client: API.videoStreamId(fileid),
           fileid,
           file,
         }),
@@ -183,7 +189,7 @@ export class API {
     return tok(
       API.Q(
         gen(`${BASE}/video/storyboard/{client}/{fileid}/{file}`, {
-          client: _m.video.clientId,
+          client: API.videoStreamId(fileid),
           fileid,
           file,
         }),
