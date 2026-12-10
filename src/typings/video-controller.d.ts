@@ -54,6 +54,8 @@ declare module '@typings' {
     /** HLS quality selection. Absent when unsupported. */
     currentQuality?: string;
     readonly qualityList?: QualityOption[];
+    readonly originalPlayback?: boolean;
+    selectOriginalPlayback?: (original: boolean) => void;
 
     addEventListener<K extends keyof VideoControllerEventMap>(
       type: K,

@@ -57,6 +57,7 @@ const localSettings: (keyof IConfig)[] = [
   'video_muted',
   'video_speed',
   'video_quality_pixels',
+  'video_original_in_auto',
   'native_hdr',
 ];
 
@@ -211,6 +212,7 @@ function loadCached(): IConfig {
     video_muted: false,
     video_speed: 1,
     video_quality_pixels: 0,
+    video_original_in_auto: false,
     native_hdr: true,
   };
 

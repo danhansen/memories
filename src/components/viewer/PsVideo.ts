@@ -209,8 +209,9 @@ class VideoContentSetup {
 
   private getHLSsrc(content: VideoContent, player: HTMLElement): VideoSource {
     const fileid = content.data.photo.fileid;
+    const playlist = config.video_original_in_auto ? 'with-original.m3u8' : 'index.m3u8';
     return {
-      src: API.VIDEO_TRANSCODE(fileid, 'index.m3u8', this.getPlayableCodecs(player)),
+      src: API.VIDEO_TRANSCODE(fileid, playlist, this.getPlayableCodecs(player)),
       type: 'application/x-mpegurl',
     };
   }
@@ -369,6 +370,24 @@ class VideoContentSetup {
 
     if (player instanceof HTMLVideoElement) {
       if (videoIsHls) {
+        let switching = false;
+        Object.defineProperty(player, 'originalPlayback', {
+          configurable: true,
+          get: () => !content.videoIsHls,
+        });
+        const selectOriginalPlayback = async (original: boolean) => {
+          if (switching || signal.aborted) return;
+          switching = true;
+          try {
+            await this.switchWebPlayback(content, player, signal, original);
+          } finally {
+            switching = false;
+          }
+        };
+        Object.defineProperty(player, 'selectOriginalPlayback', {
+          configurable: true,
+          value: selectOriginalPlayback,
+        });
         await this.attachHlsSource(content, player, src.src, signal);
       } else {
         this.attachDirectSource(player, src);
@@ -376,6 +395,43 @@ class VideoContentSetup {
     } else if (this.isNativeHolePlayer(player)) {
       player.src = nativex.addOrigin(src.src);
     }
+  }
+
+  private async switchWebPlayback(
+    content: VideoContent,
+    player: HTMLVideoElement,
+    signal: AbortSignal,
+    original: boolean,
+  ) {
+    const position = player.currentTime;
+    const playbackRate = player.playbackRate;
+    const resume = !player.paused;
+    // A source swap must preserve an explicit pause, even when autoplay is enabled.
+    player.autoplay = false;
+    player.pause();
+    content.videoIsHls = !original;
+    content.videoFailedOver = false;
+    content.videoHasPlayed = false;
+    detachVideoQuality(player);
+    const previousHls = content.videoHls;
+    content.videoHls = null;
+    previousHls?.destroy();
+
+    player.addEventListener(
+      'loadedmetadata',
+      () => {
+        player.playbackRate = playbackRate;
+        if (position > 0) utils.runCatching(() => (player.currentTime = position));
+        if (resume) utils.runCatching(() => player.play());
+      },
+      { once: true, signal },
+    );
+    if (original) {
+      this.attachDirectSource(player, this.getDirectSrc(content), true);
+    } else {
+      await this.attachHlsSource(content, player, this.getHLSsrc(content, player).src, signal, position, true);
+    }
+    if (!signal.aborted) player.dispatchEvent(new CustomEvent('quality-list'));
   }
 
   private isNativeHolePlayer(player: HTMLElement): player is NativeHolePlayer {
@@ -388,7 +444,7 @@ class VideoContentSetup {
       : (getPlayableVideoCodecsSync() ?? []);
   }
 
-  private attachDirectSource(player: HTMLVideoElement, src: VideoSource) {
+  private attachDirectSource(player: HTMLVideoElement, src: VideoSource, load = config.video_autoplay === 'true') {
     // <source type> preserves the mp4 masquerade for quicktime.
     player.removeAttribute('src');
     player.innerHTML = '';
@@ -397,12 +453,19 @@ class VideoContentSetup {
     source.type = src.type;
     source.addEventListener('error', () => player.dispatchEvent(new Event('error')));
     player.appendChild(source);
-    if (config.video_autoplay === 'true') {
+    if (load) {
       player.load();
     }
   }
 
-  private async attachHlsSource(content: VideoContent, player: HTMLVideoElement, url: string, signal: AbortSignal) {
+  private async attachHlsSource(
+    content: VideoContent,
+    player: HTMLVideoElement,
+    url: string,
+    signal: AbortSignal,
+    startPosition = -1,
+    load = config.video_autoplay === 'true',
+  ) {
     // Clear any previous source (e.g. direct failover) so it can't win.
     player.removeAttribute('src');
     player.innerHTML = '';
@@ -420,7 +483,7 @@ class VideoContentSetup {
       // Fall back to native HLS if available (e.g. iOS <17.1)
       if (player.canPlayType('application/vnd.apple.mpegurl')) {
         player.src = url;
-        if (config.video_autoplay === 'true') {
+        if (load) {
           player.load();
         }
         return;
@@ -433,7 +496,7 @@ class VideoContentSetup {
     }
 
     const RateAwareHls = playbackRateAwareHls(Hls);
-    const hls = new RateAwareHls(getHlsConfig(Hls));
+    const hls = new RateAwareHls({ ...getHlsConfig(Hls), startPosition });
     let completedFragments = 0;
     hls.on(Hls.Events.FRAG_BUFFERED, (_event, { frag }) => {
       if (frag.type !== 'main' || typeof frag.sn !== 'number' || ++completedFragments < 3) return;
@@ -442,10 +505,16 @@ class VideoContentSetup {
     });
     content.videoHls = hls;
     hls.attachMedia(player);
-    if (config.video_autoplay === 'true') {
+    if (load) {
       hls.loadSource(url);
     } else {
-      player.addEventListener('play', () => hls.loadSource(url), { once: true, signal });
+      player.addEventListener(
+        'play',
+        () => {
+          if (content.videoHls === hls) hls.loadSource(url);
+        },
+        { once: true, signal },
+      );
     }
     attachVideoQualityHlsJs(player, hls);
     this.pickInitialLevel(hls);

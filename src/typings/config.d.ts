@@ -70,6 +70,7 @@ declare module '@typings' {
     video_muted: boolean;
     video_speed: number;
     video_quality_pixels: number;
+    video_original_in_auto: boolean;
     native_hdr: boolean;
   };
 

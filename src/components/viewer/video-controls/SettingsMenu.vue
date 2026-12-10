@@ -14,7 +14,7 @@
 
       <template v-if="view === 'main'">
         <NcActionButton
-          v-if="qualityList.length > 1"
+          v-if="qualityList.length > 1 || video?.selectOriginalPlayback"
           key="m-vc-nav-quality"
           is-menu
           :close-after-click="false"
@@ -52,6 +52,13 @@
         </NcActionButton>
         <NcActionCaption :name="t('memories', 'Quality')" />
         <NcActionButton
+          v-if="video?.selectOriginalPlayback"
+          :name="originalPlayback ? t('memories', 'Use adaptive playback') : t('memories', 'Play original file')"
+          @click="video.selectOriginalPlayback?.(!originalPlayback)"
+        >
+          <template #icon><PlayIcon :size="20" /></template>
+        </NcActionButton>
+        <NcActionButton
           v-for="option in qualityList"
           :key="option.id"
           type="radio"
@@ -64,6 +71,14 @@
             <component :is="qualityIcon(option.id === 'auto' ? -1 : option.size)" :size="20" />
           </template>
         </NcActionButton>
+        <NcActionCheckbox
+          v-if="video?.selectOriginalPlayback"
+          :model-value="config.video_original_in_auto"
+          :aria-label="t('memories', 'Allow Original in Auto')"
+          @change="toggleOriginalInAuto"
+        >
+          {{ t('memories', 'Allow Original in Auto') }}
+        </NcActionCheckbox>
       </template>
 
       <template v-else>
@@ -104,6 +119,7 @@ import { useEventListener } from '@vueuse/core';
 
 import NcActionButton from '@nextcloud/vue/components/NcActionButton';
 import NcActionCaption from '@nextcloud/vue/components/NcActionCaption';
+import NcActionCheckbox from '@nextcloud/vue/components/NcActionCheckbox';
 import NcActions from '@nextcloud/vue/components/NcActions';
 import NcThemeProvider from '@nextcloud/vue/components/NcThemeProvider';
 import ArrowLeftIcon from 'vue-material-design-icons/ArrowLeft.vue';
@@ -120,7 +136,7 @@ import StandardDefinitionIcon from 'vue-material-design-icons/StandardDefinition
 import type { QualityOption, VideoController } from '@typings';
 
 import { t } from '@services/l10n';
-import { setConfig } from '@services/user-config';
+import { config, setConfig } from '@services/user-config';
 
 const props = defineProps<{
   video?: VideoController | null;
@@ -130,6 +146,7 @@ const menuOpen = ref(false);
 const view = ref<'main' | 'quality' | 'speed'>('main');
 const quality = ref('auto');
 const speed = ref('1');
+const originalPlayback = ref(false);
 
 const qualityList = ref<QualityOption[]>([]);
 const speedOptions = ['0.5', '0.75', '1', '1.25', '1.5', '2.0'];
@@ -163,6 +180,7 @@ function speedLabel(option: string) {
 }
 
 const qualityRow = computed(() => {
+  if (originalPlayback.value) return t('memories', 'Quality · Original file');
   const current = qualityList.value.find((option) => option.id === quality.value) ?? qualityList.value[0];
   return current ? `${t('memories', 'Quality')} \u00B7 ${qualityLabel(current, false)}` : t('memories', 'Quality');
 });
@@ -181,6 +199,12 @@ function onRateChange() {
 
 function onQualityList() {
   qualityList.value = props.video?.qualityList ?? [];
+  originalPlayback.value = props.video?.originalPlayback ?? false;
+}
+
+function toggleOriginalInAuto() {
+  setConfig('video_original_in_auto', !config.video_original_in_auto);
+  if (!originalPlayback.value) props.video?.selectOriginalPlayback?.(false);
 }
 
 function onQualitySelected() {
