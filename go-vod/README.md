@@ -20,6 +20,10 @@ client, file id and profile (e.g. `index.m3u8`, `720p-000003.m4s`,
 `storyboard.vtt`). go-vod fetches the file back from Nextcloud.
 `GET /health` reports whether Nextcloud is reachable.
 
+The default `index.m3u8` offers the aligned transcodes when available.
+`with-original.m3u8` also offers an eligible stream-copy rendition for clients
+that explicitly opt in.
+
 Set `GO_VOD_HLS_RATE_CONTROL=true` to bound transcoded HLS renditions to a
 video bitrate and include audio and segment headroom in the playlist.
 Enable this on VA-API devices with H.264 VBR support. For those renditions,

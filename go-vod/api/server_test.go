@@ -213,11 +213,16 @@ func TestVodCodecsQueryParam(t *testing.T) {
 	require.Contains(t, w.Body.String(), "max.m3u8")
 	require.NotContains(t, w.Body.String(), "direct.m3u8")
 
-	w = postVod(s, `{"client":"feedface","fileid":7,"profile":"index.m3u8","query":{"token":"abc","codecs":"h264,hevc"},"config":{"chunkSize":3}}`)
+	w = postVod(s, `{"client":"feedface","fileid":7,"profile":"with-original.m3u8","query":{"token":"abc","codecs":"h264,hevc"},"config":{"chunkSize":3}}`)
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Contains(t, w.Body.String(), "direct.m3u8")
 	require.NotContains(t, w.Body.String(), "max.m3u8")
 	require.Contains(t, w.Body.String(), "direct.m3u8?codecs=h264%2Chevc&token=abc")
+
+	w = postVod(s, `{"client":"feedface","fileid":7,"profile":"index.m3u8","query":{"token":"abc","codecs":"h264,hevc"},"config":{"chunkSize":3}}`)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), "480p.m3u8?codecs=h264%2Chevc&token=abc")
+	require.NotContains(t, w.Body.String(), "direct.m3u8")
 
 	// A Manager recreated from a baked URL keeps the direct rendition.
 	w = postVod(s, `{"client":"f00dcafe","fileid":7,"profile":"direct.m3u8","query":{"token":"abc","codecs":"h264,hevc"},"config":{"chunkSize":3}}`)

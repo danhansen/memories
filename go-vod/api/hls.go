@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -12,6 +13,16 @@ import (
 	"github.com/pulsejet/memories/go-vod/core"
 	"github.com/pulsejet/memories/go-vod/ffmpeg"
 )
+
+func transcodeOnlyRenditions(renditions []core.Rendition) []core.Rendition {
+	// A small source can have only Original. A single rendition cannot switch.
+	if len(renditions) < 2 {
+		return renditions
+	}
+	return slices.DeleteFunc(renditions, func(r core.Rendition) bool {
+		return r.Quality == core.QUALITY_DIRECT
+	})
+}
 
 func MasterPlaylist(renditions []core.Rendition, frameRate int, query string) (string, error) {
 	sorted := append([]core.Rendition(nil), renditions...)

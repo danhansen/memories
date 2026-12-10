@@ -46,6 +46,11 @@ func TestTranscodeVariantPlaylistEmpty(t *testing.T) {
 	require.Contains(t, got, "#EXT-X-ENDLIST")
 }
 
+func TestTranscodeOnlyRenditionsKeepsLoneOriginal(t *testing.T) {
+	original := []core.Rendition{{Quality: core.QUALITY_DIRECT}}
+	require.Equal(t, original, transcodeOnlyRenditions(original))
+}
+
 func TestCopyVariantPlaylist(t *testing.T) {
 	got, err := CopyVariantPlaylist("direct", []ffmpeg.Segment{
 		{Start: 0, Duration: 6},

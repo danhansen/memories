@@ -156,8 +156,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, req VodRequest) {
 	switch {
 	case leaf == "ignore":
 		// Warm up the manager without serving anything
-	case leaf == "index.m3u8":
-		body, err := MasterPlaylist(manager.Renditions(), manager.FrameRate(), query)
+	case leaf == "index.m3u8" || leaf == "with-original.m3u8":
+		renditions := manager.Renditions()
+		if leaf == "index.m3u8" {
+			renditions = transcodeOnlyRenditions(renditions)
+		}
+		body, err := MasterPlaylist(renditions, manager.FrameRate(), query)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
