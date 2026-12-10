@@ -61,7 +61,7 @@
           @click="menuOpen = false"
         >
           <template #icon>
-            <component :is="qualityIcon(option.size)" :size="20" />
+            <component :is="qualityIcon(option.id === 'auto' ? -1 : option.size)" :size="20" />
           </template>
         </NcActionButton>
       </template>
@@ -140,8 +140,10 @@ function formatBitrate(bps: number) {
 }
 
 function qualityLabel(option: QualityOption, withBitrate = true) {
-  if (option.id === 'auto') return t('memories', 'Auto');
-  let label = option.size + 'p';
+  if (option.id === 'auto') {
+    return option.size > 0 ? `${t('memories', 'Auto')} · ${option.size}p` : t('memories', 'Auto');
+  }
+  let label = option.id === 'original' ? t('memories', 'Original') : option.size + 'p';
   if (withBitrate && option.bitrate) {
     label += ' \u00B7 ' + formatBitrate(option.bitrate);
   }

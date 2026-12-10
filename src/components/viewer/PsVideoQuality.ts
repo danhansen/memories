@@ -10,28 +10,22 @@ interface QualityHooks extends HTMLVideoElement {
   _qualityHlsOnLevelSwitched?: () => void;
 }
 
+/** The direct rendition uses the source resolution and normally stream-copies. */
+export function originalHlsLevel(hls: Hls) {
+  return hls.levels.findIndex((level) => /(?:^|\/)direct\.m3u8(?:\?|$)/.test(level.uri));
+}
+
 function buildHlsQualityList(hls: Hls) {
-  const byHeight = new Map<number, { index: number; bitrate: number }[]>();
-
-  hls.levels.forEach((level, index) => {
-    if (!level.height) return;
-    const list = byHeight.get(level.height) ?? [];
-    list.push({ index, bitrate: level.bitrate });
-    byHeight.set(level.height, list);
-  });
-
-  return [...byHeight.entries()]
-    .sort((a, b) => b[0] - a[0])
-    .flatMap(([height, levels]) =>
-      [...levels]
-        .sort((a, b) => b.bitrate - a.bitrate)
-        .map((level) => ({
-          id: `${height}:${level.bitrate}`,
-          size: height,
-          bitrate: level.bitrate,
-          index: level.index,
-        })),
-    );
+  const original = originalHlsLevel(hls);
+  return hls.levels
+    .map((level, index) => ({
+      id: index === original ? 'original' : `${level.height}:${level.bitrate}`,
+      size: level.height,
+      bitrate: level.bitrate,
+      index,
+    }))
+    .filter((option) => option.size > 0)
+    .sort((a, b) => b.size - a.size || b.bitrate - a.bitrate);
 }
 
 function syncHlsQualitySelection(video: HTMLVideoElement) {
@@ -70,7 +64,7 @@ function selectHlsQuality(video: HTMLVideoElement, id: string) {
   if (!option) return;
 
   const level = hls.levels[option.index];
-  setConfig('video_quality_pixels', level.width * level.height);
+  setConfig('video_quality_pixels', id === 'original' ? -1 : level.width * level.height);
 
   if (hls.currentLevel === option.index) {
     // If the selected level is already playing, just pin it
@@ -85,9 +79,11 @@ function selectHlsQuality(video: HTMLVideoElement, id: string) {
 /** Level index closest in pixel count to the user's last pinned quality, or -1. */
 export function preferredHlsLevel(hls: Hls) {
   const target = config.video_quality_pixels;
+  if (target === -1) return originalHlsLevel(hls);
   if (target <= 0) return -1;
+  const original = originalHlsLevel(hls);
   const diff = (i: number) => Math.abs(hls.levels[i].width * hls.levels[i].height - target);
-  return hls.levels.reduce((best, _, i) => (diff(i) < diff(best) ? i : best), 0);
+  return hls.levels.reduce((best, _, i) => (i !== original && (best === -1 || diff(i) < diff(best)) ? i : best), -1);
 }
 
 export function attachVideoQualityHlsJs(video: HTMLVideoElement | null, hls: Hls) {
@@ -107,6 +103,7 @@ export function attachVideoQualityHlsJs(video: HTMLVideoElement | null, hls: Hls
   };
   hooks._qualityHlsOnLevelSwitched = () => {
     syncHlsQualitySelection(video);
+    video.dispatchEvent(new CustomEvent('quality-list'));
   };
 
   const { Events } = hls.constructor as typeof Hls;
@@ -123,7 +120,10 @@ export function attachVideoQualityHlsJs(video: HTMLVideoElement | null, hls: Hls
     configurable: true,
     get: (): QualityOption[] => {
       if (!hooks._qualityHls) return [];
-      return [{ id: 'auto', size: -1 }, ...buildHlsQualityList(hooks._qualityHls)];
+      const hls = hooks._qualityHls;
+      const levels = buildHlsQualityList(hls);
+      const current = levels.find((level) => level.index === hls.currentLevel);
+      return [{ id: 'auto', size: current?.size ?? -1 }, ...levels];
     },
   });
 

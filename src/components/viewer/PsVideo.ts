@@ -3,7 +3,7 @@ import { showError } from '@services/utils/dialog';
 import { translate as t } from '@services/l10n';
 import { config } from '@services/user-config';
 import { getPlayableVideoCodecsSync } from '@services/video/codec';
-import { attachVideoQualityHlsJs, detachVideoQuality, preferredHlsLevel } from './PsVideoQuality';
+import { attachVideoQualityHlsJs, detachVideoQuality, originalHlsLevel, preferredHlsLevel } from './PsVideoQuality';
 import * as utils from '@services/utils/common';
 import * as nativex from '@native';
 import { API } from '@services/API';
@@ -51,10 +51,15 @@ const PLAYER_UI_SELECTOR = [
   '[role="menuitem"]',
 ].join(', ');
 
+const coldStartBandwidth = 2_000_000;
+const bandwidthSampleLifetime = 5 * 60_000;
+let recentBandwidth: { bitrate: number; observedAt: number } | undefined;
+
 // Cap buffer to avoid overloading go-vod while
 // processing requests from multiple users.
 function getHlsConfig(HlsClass: typeof Hls): Partial<HlsConfig> {
   return {
+    capLevelToPlayerSize: true,
     /** Forward buffer target in seconds. */
     maxBufferLength: 30,
     /** Hard cap for forward buffer growth. */
@@ -76,7 +81,10 @@ function getHlsConfig(HlsClass: typeof Hls): Partial<HlsConfig> {
     /** Smooth estimate: cold transcode latency is not low bandwidth. */
     abrEwmaFastVoD: 10,
     abrEwmaSlowVoD: 15,
-    abrEwmaDefaultEstimate: 8000000,
+    abrEwmaDefaultEstimate:
+      recentBandwidth && Date.now() - recentBandwidth.observedAt < bandwidthSampleLifetime
+        ? recentBandwidth.bitrate
+        : coldStartBandwidth,
     abrMaxWithRealBitrate: true,
     /** Down fast, up only on sustained headroom. */
     abrBandWidthFactor: 0.8,
@@ -427,6 +435,12 @@ class VideoContentSetup {
     }
 
     const hls = new Hls(getHlsConfig(Hls));
+    let completedFragments = 0;
+    hls.on(Hls.Events.FRAG_BUFFERED, (_event, { frag }) => {
+      if (frag.type !== 'main' || typeof frag.sn !== 'number' || ++completedFragments < 3) return;
+      const bitrate = hls.bandwidthEstimate;
+      if (Number.isFinite(bitrate) && bitrate > 0) recentBandwidth = { bitrate, observedAt: Date.now() };
+    });
     content.videoHls = hls;
     hls.attachMedia(player);
     if (config.video_autoplay === 'true') {
@@ -650,7 +664,7 @@ class VideoContentSetup {
     }
   }
 
-  /** Pin the admin default quality ('-1' = original); auto starts on the stream copy. */
+  /** Apply an explicit preference and let hls.js choose the first level in Auto. */
   private pickInitialLevel(hls: Hls) {
     const spec = config.video_default_quality || '0';
 
@@ -664,14 +678,10 @@ class VideoContentSetup {
         return;
       }
 
-      // ABR stays on to switch down, but rarely climbs to the copy.
-      if (spec === '0') {
-        const direct = levels.findIndex((l) => /\/direct\.m3u8(\?|$)/.test(l.uri));
-        if (direct !== -1) hls.startLevel = direct;
-        return;
-      }
+      if (spec === '0') return;
 
-      let idx = levels.length - 1;
+      let idx = originalHlsLevel(hls);
+      if (idx === -1) idx = levels.length - 1;
       if (spec !== '-1') {
         const target = Number.parseInt(spec, 10);
         if (!Number.isFinite(target) || target <= 0) return;
