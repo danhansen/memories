@@ -78,17 +78,14 @@ function getHlsConfig(HlsClass: typeof Hls): Partial<HlsConfig> {
       },
     },
     errorPenaltyExpireMs: 3000,
-    /** Smooth estimate: cold transcode latency is not low bandwidth. */
-    abrEwmaFastVoD: 10,
-    abrEwmaSlowVoD: 15,
+    /** Use hls.js VOD smoothing and let recent downloads seed new sessions. */
     abrEwmaDefaultEstimate:
       recentBandwidth && Date.now() - recentBandwidth.observedAt < bandwidthSampleLifetime
         ? recentBandwidth.bitrate
         : coldStartBandwidth,
     abrMaxWithRealBitrate: true,
-    /** Down fast, up only on sustained headroom. */
+    /** Leave extra room when holding quality or switching down. */
     abrBandWidthFactor: 0.8,
-    abrBandWidthUpFactor: 0.5,
     /** Keep abandon responsive; slow transcode must downswitch, not stall. */
     maxStarvationDelay: 4,
     maxLoadingDelay: 4,
