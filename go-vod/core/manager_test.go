@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/pulsejet/memories/go-vod/config"
+	"github.com/pulsejet/memories/go-vod/ffmpeg"
 	"github.com/stretchr/testify/require"
 )
 
@@ -233,6 +234,24 @@ func TestManagerKeepsOddWidthRenditions(t *testing.T) {
 	m := newCopyManager(t, `{"streams":[{"codec_type":"video","codec_name":"h264","width":1918,"height":1080,"avg_frame_rate":"30/1","duration":"10","bit_rate":"20000000"}],"format":{}}`, "", false, nil)
 	require.True(t, m.HasStream("480p"))
 	require.True(t, m.HasStream("720p"))
+}
+
+func TestRenditionBandwidthIncludesAudioAndEncoderBuffer(t *testing.T) {
+	cfg := config.Defaults("test")
+	cfg.HLSRateControl = true
+	m := &Manager{
+		c: cfg, tc: config.TCfg{ChunkSize: 3},
+		probe: &ProbeVideoData{Audio: ffmpeg.AudioInfo{CodecName: "aac", Channels: 2, BitRate: 100_000}},
+	}
+	s := &Stream{c: cfg, m: m, quality: "480p", bitrate: 3_000_000}
+	m.streams = map[string]*Stream{"480p": s}
+	require.Equal(t, 3_000_000, s.spec(0, true).VideoPeakBitrate)
+	require.Equal(t, 4_182_000, m.Renditions()[0].Bitrate)
+	m.probe.Audio = ffmpeg.AudioInfo{CodecName: "ac3", Channels: 6, BitRate: 384_000}
+	require.Equal(t, 4_210_560, m.Renditions()[0].Bitrate)
+	cfg.HLSRateControl = false
+	require.Zero(t, s.spec(0, true).VideoPeakBitrate)
+	require.Equal(t, 3_000_000, m.Renditions()[0].Bitrate)
 }
 
 func TestIdleTicks(t *testing.T) {

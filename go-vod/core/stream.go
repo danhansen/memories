@@ -380,6 +380,10 @@ func (s *Stream) spec(startAt float64, isHls bool) ffmpeg.Spec {
 	// direct falls back to re-encoding (like max); progressive MP4 copies
 	// fine without keyframes, so it always copies.
 	_, grid := s.m.CopySegments()
+	var videoPeak int
+	if isHls {
+		videoPeak = s.hlsVideoPeak()
+	}
 	return ffmpeg.Spec{
 		Bin:     s.c.FFmpeg,
 		Input:   s.m.ffmpegInput(),
@@ -387,18 +391,19 @@ func (s *Stream) spec(startAt float64, isHls bool) ffmpeg.Spec {
 		StartAt: startAt,
 		HLS:     isHls,
 
-		Quality:   s.quality,
-		Width:     s.width,
-		Height:    s.height,
-		QF:        s.m.tc.QF,
-		FrameRate: s.m.probe.FrameRate,
-		Rotation:  s.m.probe.Rotation,
-		HDR:       s.m.probe.HDR,
-		BitDepth:  s.m.probe.BitDepth,
-		Audio:     s.m.probe.Audio,
-		ChunkSize: s.m.tc.ChunkSize,
-		Copy:      s.quality == QUALITY_DIRECT && (!isHls || grid),
-		CodecName: s.m.probe.CodecName,
+		Quality:          s.quality,
+		Width:            s.width,
+		Height:           s.height,
+		QF:               s.m.tc.QF,
+		VideoPeakBitrate: videoPeak,
+		FrameRate:        s.m.probe.FrameRate,
+		Rotation:         s.m.probe.Rotation,
+		HDR:              s.m.probe.HDR,
+		BitDepth:         s.m.probe.BitDepth,
+		Audio:            s.m.probe.Audio,
+		ChunkSize:        s.m.tc.ChunkSize,
+		Copy:             s.quality == QUALITY_DIRECT && (!isHls || grid),
+		CodecName:        s.m.probe.CodecName,
 
 		VAAPI:           s.m.tc.VAAPI,
 		VAAPILowPower:   s.m.tc.VAAPILowPower,
@@ -411,6 +416,18 @@ func (s *Stream) spec(startAt float64, isHls bool) ffmpeg.Spec {
 		ForceSwTranspose: s.m.tc.ForceSwTranspose,
 		UseGopSize:       s.m.tc.UseGopSize,
 	}
+}
+
+func (s *Stream) hlsVideoPeak() int {
+	if !s.c.HLSRateControl {
+		return 0
+	}
+	if s.quality == QUALITY_DIRECT {
+		// If direct HLS must re-encode, fit the VBV burst into the source budget.
+		seconds := max(1, s.m.tc.ChunkSize)
+		return s.bitrate * seconds / (seconds + 1)
+	}
+	return s.bitrate
 }
 
 func (s *Stream) transcode(startId int) {

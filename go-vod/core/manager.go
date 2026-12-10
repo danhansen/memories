@@ -174,6 +174,9 @@ func NewManager(a NewManagerArgs) (*Manager, error) {
 	m.streams["1080p"] = &Stream{c: m.c, m: m, quality: "1080p", height: 1080, width: 1920, bitrate: 1000}
 	m.streams["1440p"] = &Stream{c: m.c, m: m, quality: "1440p", height: 1440, width: 2560, bitrate: 1400}
 	m.streams["2160p"] = &Stream{c: m.c, m: m, quality: "2160p", height: 2160, width: 3840, bitrate: 3000}
+	if m.c.HLSRateControl {
+		m.streams["360p"] = &Stream{c: m.c, m: m, quality: "360p", height: 360, width: 640, bitrate: 250}
+	}
 
 	// height is our primary dimension for scaling
 	// using the probed size, we adjust the width of the stream
@@ -221,6 +224,10 @@ func NewManager(a NewManagerArgs) (*Manager, error) {
 
 		// scale bitrate using the multiplier
 		stream.bitrate = int(math.Ceil(float64(stream.bitrate) * bitrateMultiplier))
+		if m.c.HLSRateControl && k == "360p" {
+			// Preserve a low-bandwidth option for high-bitrate sources.
+			stream.bitrate = min(stream.bitrate, 1_000_000)
+		}
 
 		// now store the width of the stream as the larger dimension
 		stream.width = int(math.Ceil(float64(lgDim) * float64(stream.height) / float64(smDim)))
@@ -325,11 +332,21 @@ func (m *Manager) Destroy() {
 func (m *Manager) Renditions() []Rendition {
 	out := make([]Rendition, 0, len(m.streams))
 	for _, s := range m.streams {
+		bandwidth := s.bitrate
+		if m.c.HLSRateControl {
+			if s.quality != QUALITY_DIRECT {
+				// Allow one VBV buffer of extra video bits over a normal segment.
+				bandwidth += s.hlsVideoPeak() / max(1, m.tc.ChunkSize)
+			}
+			bandwidth += m.probe.Audio.OutputBitrate()
+			const muxOverheadPercent = 2
+			bandwidth += bandwidth * muxOverheadPercent / 100
+		}
 		out = append(out, Rendition{
 			Quality: s.quality,
 			Width:   s.width,
 			Height:  s.height,
-			Bitrate: s.bitrate,
+			Bitrate: bandwidth,
 			Order:   s.order,
 		})
 	}

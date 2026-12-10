@@ -44,6 +44,8 @@ type Spec struct {
 	Width, Height int `hwprobe:"key"`
 	// QF is the quality factor: CRF (x264), global_quality (VA-API), CQ (NVENC).
 	QF int
+	// VideoPeakBitrate enables bounded rate control for re-encoded HLS video.
+	VideoPeakBitrate int
 	// FrameRate is the probed source fps, truncated to int. Only sizes the
 	// GOP when UseGopSize is set.
 	FrameRate int
@@ -143,13 +145,12 @@ func Encoder(s Spec) string {
 // the downscale so it runs on fewer pixels), then transpose for rotated
 // sources (software transpose drops to CPU and re-uploads after),
 // fixed mapping (first video re-encoded, optional first audio), and
-// constant-quality rate control per encoder (crf / global_quality / cq).
+// encoder-specific quality and bitrate control.
 // Mono or stereo AAC audio is copied; anything else is normalized to stereo
 // 48kHz AAC: passthrough channel counts (notably multichannel) yield
 // segments that Chrome's MSE audio SourceBuffer rejects with
 // bufferAppendingError.
-// Ladder bitrates appear only in playlists, never here. With Copy set, the
-// offload, filter graph and rate control collapse to "-c:v copy".
+// With Copy set, the offload, filter graph and rate control collapse to "-c:v copy".
 func BuildArgs(s Spec) []string {
 	args := []string{"-hide_banner", "-loglevel", "warning"}
 
@@ -261,13 +262,19 @@ func BuildArgs(s Spec) []string {
 
 	args = append(args, "-map", "0:v:0", "-c:v", cv)
 
+	bounded := s.HLS && !s.Copy && s.VideoPeakBitrate > 0
 	switch cv {
 	case EncoderCopy:
 		if s.CodecName == "hevc" {
 			args = append(args, "-tag:v", "hvc1")
 		}
 	case EncoderVAAPI:
-		args = append(args, "-global_quality", fmt.Sprintf("%d", s.QF))
+		if bounded {
+			// A quality-only option can select a VA-API mode that ignores the cap.
+			args = append(args, "-rc_mode", "VBR")
+		} else {
+			args = append(args, "-global_quality", strconv.Itoa(s.QF))
+		}
 		if s.VAAPILowPower {
 			args = append(args, "-low_power", "1")
 		}
@@ -292,15 +299,24 @@ func BuildArgs(s Spec) []string {
 
 	if s.Audio.CodecName != "" {
 		args = append(args, "-map", "0:a:0?")
-		if s.Audio.CodecName == "aac" && s.Audio.Channels >= 1 && s.Audio.Channels <= 2 {
+		if s.Audio.canCopy() {
 			args = append(args, "-c:a", "copy")
 		} else {
 			args = append(args,
 				"-c:a", "aac",
 				"-ac", "2",
 				"-ar", "48000",
-				"-b:a", "128k",
+				"-b:a", fmt.Sprintf("%dk", defaultAudioBitrate/1000),
 			)
+		}
+	}
+
+	if bounded {
+		peak := strconv.Itoa(s.VideoPeakBitrate)
+		args = append(args, "-maxrate:v", peak, "-bufsize:v", peak)
+		if cv != EncoderX264 {
+			// Leave room between the average target and the peak for complex scenes.
+			args = append(args, "-b:v", strconv.Itoa(max(1, s.VideoPeakBitrate*4/5)))
 		}
 	}
 

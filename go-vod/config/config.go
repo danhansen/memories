@@ -35,6 +35,9 @@ type Config struct {
 	StreamIdleTime  int `json:"streamIdleTime" validate:"gte=0"`
 	ManagerIdleTime int `json:"managerIdleTime" validate:"gte=0"`
 
+	// Limit transcoded HLS renditions on encoders that support bitrate control.
+	HLSRateControl bool `json:"hlsRateControl"`
+
 	Version              string `json:"-"`
 	VersionMonitor       bool   `json:"-"`
 	PlaybackPolicySocket string `json:"-"`
@@ -161,6 +164,7 @@ func (c *Config) AutoDetect() error {
 		"GO_VOD_FFMPEG_PATH":       &c.FFmpeg,
 		"GO_VOD_FFPROBE_PATH":      &c.FFprobe,
 		"GO_VOD_TEMP_DIR":          &c.TempDir,
+		"GO_VOD_HLS_RATE_CONTROL":  &c.HLSRateControl,
 	}); err != nil {
 		return err
 	}

@@ -52,6 +52,23 @@ type AudioInfo struct {
 	BitRate    int
 }
 
+const defaultAudioBitrate = 128_000
+
+func (audio AudioInfo) canCopy() bool {
+	return audio.CodecName == "aac" && audio.Channels >= 1 && audio.Channels <= 2
+}
+
+// OutputBitrate estimates the audio contribution to a muxed rendition.
+func (audio AudioInfo) OutputBitrate() int {
+	if audio.CodecName == "" {
+		return 0
+	}
+	if audio.canCopy() && audio.BitRate > 0 {
+		return audio.BitRate
+	}
+	return defaultAudioBitrate
+}
+
 type sideData struct {
 	SideDataType string `json:"side_data_type"`
 	Rotation     int    `json:"rotation"`

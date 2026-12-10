@@ -20,6 +20,11 @@ client, file id and profile (e.g. `index.m3u8`, `720p-000003.m4s`,
 `storyboard.vtt`). go-vod fetches the file back from Nextcloud.
 `GET /health` reports whether Nextcloud is reachable.
 
+Set `GO_VOD_HLS_RATE_CONTROL=true` to bound transcoded HLS renditions to a
+video bitrate and include audio and segment headroom in the playlist.
+Enable this on VA-API devices with H.264 VBR support. For those renditions,
+VA-API follows the bitrate budget instead of the constant Quality Factor.
+
 ## How it works
 
 On-demand and lazy: playlists render instantly without encoding anything.

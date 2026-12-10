@@ -47,6 +47,36 @@ func TestBuildArgsSoftware(t *testing.T) {
 	require.Contains(t, c, `"-c:a" aac -ac 2 -ar 48000 "-b:a" 128k`)
 }
 
+func TestHLSRateControl(t *testing.T) {
+	s := baseSpec()
+	s.HLS, s.VideoPeakBitrate = true, 3_000_000
+	for _, backend := range []string{EncoderX264, EncoderVAAPI, EncoderNVENC} {
+		t.Run(backend, func(t *testing.T) {
+			rendition := s
+			rendition.VAAPI = backend == EncoderVAAPI
+			rendition.NVENC = backend == EncoderNVENC
+			args := BuildArgs(rendition)
+			require.Contains(t, args, "-maxrate:v")
+			require.Equal(t, "3000000", args[slices.Index(args, "-maxrate:v")+1])
+			require.Contains(t, args, "-bufsize:v")
+			require.Equal(t, "3000000", args[slices.Index(args, "-bufsize:v")+1])
+			if backend != EncoderX264 {
+				require.Contains(t, args, "-b:v")
+				require.Equal(t, "2400000", args[slices.Index(args, "-b:v")+1])
+			}
+			if backend == EncoderVAAPI {
+				require.Contains(t, args, "-rc_mode")
+				require.Equal(t, "VBR", args[slices.Index(args, "-rc_mode")+1])
+				require.NotContains(t, args, "-global_quality")
+			}
+		})
+	}
+	s.Copy = true
+	require.NotContains(t, BuildArgs(s), "-maxrate:v")
+	s.Copy, s.HLS = false, false
+	require.NotContains(t, BuildArgs(s), "-maxrate:v")
+}
+
 func TestBuildArgsHeaders(t *testing.T) {
 	s := baseSpec()
 	s.Input = "http://nc/apps/memories/api/stream/7"
